@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live Translator · by DrAzab1</title>
+<title>Live Translator · by Dr Ahmed ElAzab</title>
 <style>
 :root{
   --teal:#0F3D45; --teal2:#2E7D7A; --gold:#C9A35F; --cream:#F2EDE1; --red:#B5473A;
@@ -49,6 +49,15 @@ footer button{background:var(--teal);color:#fff}
 footer .ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 footer label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
 .note{font-size:11px;color:var(--muted)}
+.btnlink{font:600 14px "Segoe UI",system-ui,sans-serif;border-radius:8px;padding:8px 14px;text-decoration:none;display:inline-flex;align-items:center}
+footer .btnlink.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+#terms-dlg{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(520px,92vw);padding:18px}
+#terms-dlg::backdrop{background:rgba(0,0,0,.45)}
+#terms-dlg h3{margin:0 0 4px;color:var(--ink)}
+#terms-dlg textarea{width:100%;margin:10px 0;font:16px/1.5 "Malgun Gothic","Segoe UI",sans-serif;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+#terms-dlg .row{display:flex;gap:8px;align-items:center}
+#terms-dlg button{background:var(--teal);color:#fff}
+#terms-dlg button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 /* big subtitles (full screen, for a projector / far seat) */
 body.big header, body.big footer, body.big #log{display:none}
 #big{display:none}
@@ -77,7 +86,7 @@ body.big #big{display:flex;position:fixed;inset:0;background:#000;color:#fff;fle
 </head>
 <body>
 <header>
-  <div><h1>한 ⇄ EN &nbsp;Live Translator</h1><div class="by">by DrAzab1 · free</div></div>
+  <div><h1>한 ⇄ EN &nbsp;Live Translator</h1><div class="by">by Dr Ahmed ElAzab · free</div></div>
   <div class="seg" title="Language being spoken (press Tab to switch)">
     <button id="l-ko" class="on">Korean</button><button id="l-en">English</button>
   </div>
@@ -106,11 +115,20 @@ body.big #big{display:flex;position:fixed;inset:0;background:#000;color:#fff;fle
   <button id="save-txt" class="ghost">TXT</button>
   <button id="save-srt" class="ghost">Subtitles .srt</button>
   <button id="clear" class="ghost">New session</button>
+  <button id="terms-btn" class="ghost" title="Course words the translator should always get right">📖 Terms</button>
+  <a id="feedback" class="ghost btnlink" href="#" target="_blank" rel="noopener">💬 Feedback</a>
   <div class="spacer"></div>
   <label><input type="checkbox" id="show-src" checked> Show Korean</label>
   <button class="ghost" id="smaller">A−</button><button class="ghost" id="bigger">A+</button>
   <button class="ghost" id="theme" title="Light / dark">◐</button>
 </footer>
+<dialog id="terms-dlg">
+  <h3>Course terms</h3>
+  <p class="note">One pair per line: <b>Korean = English</b>. When the lecturer says the Korean word, the English line always uses your word. Saved on this device.</p>
+  <textarea id="terms-text" rows="8" spellcheck="false" placeholder="지배구조 = governance&#10;보건행정 = health administration&#10;이사회 = board of directors"></textarea>
+  <div class="row"><span id="terms-count" class="note"></span><span class="spacer"></span>
+    <button id="terms-cancel" class="ghost">Cancel</button><button id="terms-save">Save</button></div>
+</dialog>
 <div id="big"><div class="hint">click or Esc to exit</div><div class="prev" id="bprev"></div><div class="cur" id="bcur"></div><div class="draft" id="bdraft"></div></div>
 
 <script>
@@ -244,8 +262,25 @@ function setupTranslator(from = "ko"){
   }));
 }
 const trFails = {ko: 0, en: 0};
+/* Course terms: "한국어 = English" pairs. The term is swapped in BEFORE translating, so the translator keeps it. */
+const TERMS_KEY = "ko2en-terms-v1";
+let terms = [];
+function parseTerms(txt){
+  return txt.split(/\n/).map(s => s.split(/\s*[=→]\s*/)).filter(p => p.length === 2 && p[0].trim() && p[1].trim())
+            .map(([a, b]) => /[가-힣]/.test(a) ? {ko: a.trim(), en: b.trim()} : {ko: b.trim(), en: a.trim()})
+            .sort((x, y) => y.ko.length - x.ko.length);
+}
+function loadTerms(){ try{ $("terms-text").value = localStorage.getItem(TERMS_KEY) || ""; }catch(e){} terms = parseTerms($("terms-text").value); }
+function applyTerms(text, from){
+  // Korean → English only: swapping a Korean word into an English sentence confuses the translator (tested).
+  if(from !== "ko") return text;
+  for(const t of terms) text = text.split(t.ko).join(t.en);
+  return text;
+}
+
 async function tr(text, from = "ko"){
   if(!text.trim()) return "";
+  text = applyTerms(text, from);
   if(!trs[from]) await Promise.race([setupTranslator(from), new Promise(r => setTimeout(r, 8000))]);
   const t0r = trs[from];
   if(!t0r) return "";
@@ -345,6 +380,20 @@ async function holdMic(){
 }
 function releaseMic(){ if(holdStream){ holdStream.getTracks().forEach(t => t.stop()); holdStream = null; } }
 
+/* Keep the screen on while listening: a phone that locks its screen stops the microphone. */
+let wake = null;
+async function keepAwake(){
+  if(!("wakeLock" in navigator) || wake) return;
+  try{ wake = await navigator.wakeLock.request("screen"); wake.addEventListener("release", () => { wake = null; }); }catch(e){}
+}
+function letSleep(){ try{ wake && wake.release(); }catch(e){} wake = null; }
+document.addEventListener("visibilitychange", () => {
+  if(document.visibilityState === "visible" && running && !paused){
+    keepAwake();
+    if(Date.now() - lastEvent > 3000) restartNow();      // came back to the page: make sure it is listening
+  }
+});
+
 async function addFinal(text){
   const now = Date.now();
   const l = {time: stamp(new Date()), lang, src: text, en: lang === "en" ? text : "",
@@ -369,19 +418,20 @@ async function start(){
   if(!t0) t0 = Date.now();
   running = true; paused = false; ui();
   setupTranslator("ko"); setupTranslator("en");   // needs the click (user gesture) for the first download
+  keepAwake();
   await holdMic();
   listen(); startWatchdog();
 }
 function stop(){
   running = false; paused = false; flushInterim(); gen++;
   try{ rec && rec.stop(); }catch(e){}
-  clearInterval(watchdog); releaseMic(); ui(); status("Stopped", false);
+  clearInterval(watchdog); releaseMic(); letSleep(); ui(); status("Stopped", false);
 }
 function pause(){
   if(!running) return;
   paused = !paused;
-  if(paused){ flushInterim(); gen++; try{ rec.stop(); }catch(e){} status("Paused", false); }
-  else{ lastEvent = Date.now(); listen(); }
+  if(paused){ flushInterim(); gen++; try{ rec.stop(); }catch(e){} letSleep(); status("Paused", false); }
+  else{ lastEvent = Date.now(); keepAwake(); listen(); }
   ui();
 }
 function setLang(l){
@@ -437,7 +487,7 @@ function asWord(withSrc){
   return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Lecture translation</title></head>
   <body style="font-family:'Segoe UI',Calibri,sans-serif"><h1 style="color:#0F3D45;font-size:20pt;margin:0">Lecture translation</h1>
   <p style="color:#888;font-size:10pt">${esc(d.toLocaleString())} · Korean ⇄ English</p>${rows}
-  <p style="color:#aaa;font-size:8pt;margin-top:18pt">Made with Live Translator by DrAzab1</p></body></html>`;
+  <p style="color:#aaa;font-size:8pt;margin-top:18pt">Made with Live Translator by Dr Ahmed ElAzab</p></body></html>`;
 }
 
 /* ---------------- wiring ---------------- */
@@ -460,7 +510,7 @@ $("theme").onclick = () => { const r = document.documentElement;
   const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   r.dataset.theme = dark ? "light" : "dark"; };
 function langKey(e){
-  if(e.key === "Tab"){ e.preventDefault(); if(!e.repeat) setLang(lang === "ko" ? "en" : "ko"); }
+  if(e.key === "Tab" && !(e.target && /TEXTAREA|INPUT/.test(e.target.tagName))){ e.preventDefault(); if(!e.repeat) setLang(lang === "ko" ? "en" : "ko"); }
 }
 document.addEventListener("keydown", e => {
   if(e.key === "Escape") document.body.classList.remove("big");
@@ -472,6 +522,18 @@ else if(location.protocol === "file:")
   notice("Tip: opened as a file, Chrome may ask for the microphone again and again. " +
          "Open it with <b>Start Translator.bat</b> (next to this file) and Chrome remembers your choice.");
 loadLocal();
+loadTerms();
+function termsCount(){ const n = parseTerms($("terms-text").value).length; $("terms-count").textContent = n ? n + " term" + (n > 1 ? "s" : "") : ""; }
+$("terms-btn").onclick = () => { loadTerms(); termsCount(); $("terms-dlg").showModal(); };
+$("terms-text").oninput = termsCount;
+$("terms-cancel").onclick = () => $("terms-dlg").close();
+$("terms-save").onclick = () => {
+  try{ localStorage.setItem(TERMS_KEY, $("terms-text").value); }catch(e){}
+  terms = parseTerms($("terms-text").value); $("terms-dlg").close();
+  status(terms.length ? `${terms.length} course term${terms.length > 1 ? "s" : ""} saved` : "No course terms", running && !paused);
+};
+const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdze11RgtrZpj0SHDwCU2unIepZ4gpzPAXmTJjJd8Wq81gxwQ/viewform";
+if(FEEDBACK_URL) $("feedback").href = FEEDBACK_URL; else $("feedback").style.display = "none";
 </script>
 </body>
 </html>
