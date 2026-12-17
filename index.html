@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Translator · by DrAzab1</title>
+<style>
+:root{
+  --teal:#0F3D45; --teal2:#2E7D7A; --gold:#C9A35F; --cream:#F2EDE1; --red:#B5473A;
+  --bg:#F2EDE1; --card:#ffffff; --ink:#15191a; --muted:#7a7a74; --line:#e4ddcc; --ko:#2E7D7A;
+  --size:20px;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#0d1517; --card:#152024; --ink:#eef2f1; --muted:#8b9a9a; --line:#22343a; --ko:#7cc4bd; }
+}
+:root[data-theme="dark"]{ --bg:#0d1517; --card:#152024; --ink:#eef2f1; --muted:#8b9a9a; --line:#22343a; --ko:#7cc4bd; }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;height:100vh;display:flex;flex-direction:column}
+header{background:var(--teal);color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:700;white-space:nowrap}
+header .by{opacity:.7;font-size:12px}
+.spacer{flex:1}
+button,select{font:600 14px "Segoe UI",system-ui,sans-serif;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+.b-start{background:var(--gold);color:var(--teal);font-size:15px;padding:9px 20px}
+.b-stop{background:var(--red);color:#fff}
+.b-soft{background:rgba(255,255,255,.14);color:#fff}
+.seg{display:inline-flex;background:rgba(255,255,255,.12);border-radius:9px;padding:3px}
+.seg button{background:transparent;color:#fff;padding:6px 12px}
+.seg button.on{background:#fff;color:var(--teal)}
+#status{font-size:13px;opacity:.9;min-width:180px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#888;margin-right:6px;vertical-align:middle}
+.dot.live{background:#5be37a;box-shadow:0 0 0 0 rgba(91,227,122,.7);animation:pulse 1.4s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 9px rgba(91,227,122,0)}100%{box-shadow:0 0 0 0 rgba(91,227,122,0)}}
+main{flex:1;overflow:auto;padding:18px 16px 8px}
+#log{max-width:980px;margin:0 auto}
+.line{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:0 0 10px}
+.line .t{font-size:11px;color:var(--muted)}
+.line .en{font-size:var(--size);font-weight:650;line-height:1.35}
+.line .src{font-size:calc(var(--size) - 3px);color:var(--ko);margin-top:2px;font-family:"Malgun Gothic","Apple SD Gothic Neo","Segoe UI",sans-serif}
+body.hide-src .line .src{display:none}
+.live{border-style:dashed;opacity:.75}
+.live .en{font-style:italic;font-weight:500}
+#empty{max-width:640px;margin:40px auto;text-align:center;color:var(--muted)}
+#empty h2{color:var(--ink);font-size:22px;margin:0 0 8px}
+#notice{display:none;max-width:980px;margin:0 auto 12px;background:#fff4e0;color:#6b4a00;border:1px solid #f0d49a;border-radius:10px;padding:10px 14px;font-size:14px}
+footer{border-top:1px solid var(--line);background:var(--card);padding:8px 16px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+footer button{background:var(--teal);color:#fff}
+footer .ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+footer label{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.note{font-size:11px;color:var(--muted)}
+/* big subtitles (full screen, for a projector / far seat) */
+body.big header, body.big footer, body.big #log{display:none}
+#big{display:none}
+body.big #big{display:flex;position:fixed;inset:0;background:#000;color:#fff;flex-direction:column;justify-content:flex-end;padding:4vh 5vw;cursor:pointer}
+#big .prev{font-size:3.2vw;opacity:.55;font-weight:600}
+#big .cur{font-size:4.4vw;font-weight:750;line-height:1.25}
+#big .draft{font-size:3.4vw;color:#aaa;font-style:italic;min-height:4.5vw}
+#big .hint{position:absolute;top:12px;right:16px;font-size:13px;opacity:.5}
+@media (max-width:640px){
+  body{height:100dvh}
+  header{padding:8px 10px;gap:8px}
+  header h1{font-size:15px}
+  header .seg{order:5}
+  #status{min-width:0;width:100%;order:9;font-size:12px}
+  #float{display:none}                 /* floating windows don't exist on phones */
+  button{padding:10px 12px;min-height:44px}
+  .b-start{flex:1}
+  main{padding:10px 8px 6px}
+  .line{padding:8px 10px}
+  footer{padding:6px 8px;gap:5px}
+  footer button{min-height:38px;padding:6px 9px;font-size:13px}
+  footer .spacer{display:none}
+  #big .prev{font-size:5.5vw} #big .cur{font-size:7.5vw} #big .draft{font-size:6vw;min-height:7vw}
+}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>한 → EN &nbsp;Live Translator</h1><div class="by">by DrAzab1 · free</div></div>
+  <div class="seg" title="Language being spoken (press Tab to switch)">
+    <button id="l-ko" class="on">Korean</button><button id="l-en">English</button>
+  </div>
+  <button id="start" class="b-start">● Start</button>
+  <button id="pause" class="b-soft" disabled>Pause</button>
+  <button id="stop" class="b-stop" disabled>Stop</button>
+  <div id="status"><span class="dot" id="dot"></span><span id="st">Ready</span></div>
+  <div class="spacer"></div>
+  <button id="float" class="b-soft" title="Subtitles in a small window that stays on top of other programs">⧉ Floating subtitles</button>
+  <button id="bigbtn" class="b-soft" title="Full-screen subtitles">⛶ Big</button>
+</header>
+<main>
+  <div id="notice"></div>
+  <div id="empty">
+    <h2>Live Korean → English subtitles</h2>
+    <p>Press <b>Start</b>, allow the microphone, and speak (or put the laptop near the speaker).<br>
+    Korean is written and translated to English as it is spoken. Switch to <b>English</b> when the lecturer speaks English (or press <b>Tab</b>).</p>
+    <p class="note">Speech is turned into text by Google Chrome's built-in speech service (needs internet, free, no account).
+    Translation runs inside Chrome on a computer; on a phone it uses Google Translate online.</p>
+  </div>
+  <div id="log"></div>
+</main>
+<footer>
+  <button id="copy">📋 Copy all</button>
+  <button id="save-docx">💾 Word</button>
+  <button id="save-txt" class="ghost">TXT</button>
+  <button id="save-srt" class="ghost">Subtitles .srt</button>
+  <button id="clear" class="ghost">New session</button>
+  <div class="spacer"></div>
+  <label><input type="checkbox" id="show-src" checked> Show Korean</label>
+  <button class="ghost" id="smaller">A−</button><button class="ghost" id="bigger">A+</button>
+  <button class="ghost" id="theme" title="Light / dark">◐</button>
+</footer>
+<div id="big"><div class="hint">click or Esc to exit</div><div class="prev" id="bprev"></div><div class="cur" id="bcur"></div><div class="draft" id="bdraft"></div></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const KEY = "ko2en-session-v1";
+let lang = "ko";                 // language being spoken
+let rec = null, running = false, paused = false;
+let lines = [];                  // {time, start, end, lang, src, en}
+let t0 = null, uttStart = null;
+let translator = null, trStatus = "none";   // none | ready | unavailable
+let interimSrc = "", interimEn = "", lastInterimTr = 0;
+let pip = null;
+
+/* ---------------- storage (per-browser convenience only) ---------------- */
+function saveLocal(){ try{ localStorage.setItem(KEY, JSON.stringify({t0, lines})); }catch(e){} }
+function loadLocal(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY) || "null");
+       if(s && s.lines && s.lines.length){ lines = s.lines; t0 = s.t0; lines.forEach(render); } }catch(e){}
+}
+
+/* ---------------- UI helpers ---------------- */
+function status(text, live){ $("st").textContent = text; $("dot").className = "dot" + (live ? " live" : ""); }
+function notice(html){ const n = $("notice"); n.innerHTML = html; n.style.display = html ? "block" : "none"; }
+function stamp(d){ return d.toTimeString().slice(0, 8); }
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function atBottom(){ const m = document.querySelector("main"); return m.scrollHeight - m.scrollTop - m.clientHeight < 80; }
+function toBottom(){ const m = document.querySelector("main"); m.scrollTop = m.scrollHeight; }
+
+function render(l){
+  $("empty").style.display = "none";
+  const d = document.createElement("div");
+  d.className = "line";
+  d.innerHTML = `<div class="t">${esc(l.time)} · ${l.lang === "ko" ? "KO → EN" : "EN"}</div>
+    <div class="en">${esc(l.en || "…")}</div>${l.lang === "ko" ? `<div class="src">${esc(l.src)}</div>` : ""}`;
+  l._el = d;
+  $("log").appendChild(d);
+}
+function liveBox(){
+  let d = $("livebox");
+  if(!d){ d = document.createElement("div"); d.id = "livebox"; d.className = "line live";
+          d.innerHTML = `<div class="t">speaking…</div><div class="en"></div><div class="src"></div>`; $("log").appendChild(d); }
+  return d;
+}
+function showInterim(){
+  const follow = atBottom();
+  if(!interimSrc){ const d = $("livebox"); if(d) d.remove(); }
+  else{
+    const d = liveBox(); $("log").appendChild(d);
+    d.querySelector(".en").textContent = lang === "ko" ? (interimEn || "…") : interimSrc;
+    d.querySelector(".src").textContent = lang === "ko" ? interimSrc : "";
+  }
+  if(follow) toBottom();
+  updateSubs();
+}
+function updateSubs(){
+  const done = lines.filter(l => l.en);
+  const cur = done[done.length - 1], prev = done[done.length - 2];
+  const draft = interimSrc ? (lang === "ko" ? (interimEn || interimSrc) : interimSrc) : "";
+  $("bprev").textContent = prev ? prev.en : ""; $("bcur").textContent = cur ? cur.en : ""; $("bdraft").textContent = draft;
+  if(pip){
+    const w = pip.document;
+    w.getElementById("p1").textContent = cur ? cur.en : "Listening…";
+    w.getElementById("p2").textContent = draft;
+  }
+}
+
+/* ---------------- translation (Chrome's built-in, on this computer) ---------------- */
+/* Online fallback for phones and older Chrome (no built-in translator): Google Translate's free web endpoint. */
+const online = {
+  async translate(text){
+    const u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=ko&tl=en&dt=t&q=" + encodeURIComponent(text);
+    const r = await fetch(u);
+    if(!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    return (j[0] || []).map(p => p[0]).join("").trim();
+  }
+};
+async function useOnline(){
+  try{ await online.translate("안녕하세요"); translator = online; trStatus = "ready"; return true; }
+  catch(e){ return false; }
+}
+async function setupTranslator(){
+  if(translator || trStatus === "unavailable") return;
+  try{
+    if(!("Translator" in self)) throw new Error("none");
+    const av = await Translator.availability({sourceLanguage: "ko", targetLanguage: "en"});
+    if(av === "unavailable") throw new Error("none");
+    if(av !== "available") status("Downloading the Korean → English translator (once)…", false);
+    translator = await Translator.create({sourceLanguage: "ko", targetLanguage: "en",
+      monitor(m){ m.addEventListener("downloadprogress", e => status(`Downloading translator… ${Math.round(e.loaded * 100)}%`, false)); }});
+    trStatus = "ready";
+  }catch(e){
+    if(await useOnline()) return;          // phones / older Chrome
+    trStatus = "unavailable";
+    notice("No translator could be reached, so Korean is written but <b>not translated</b>. Check the internet, or update Chrome.");
+  }
+}
+let trFails = 0;
+async function tr(text){
+  if(!translator || !text.trim()) return "";
+  try{ const t = await translator.translate(text); trFails = 0; return t; }
+  catch(e){
+    if(translator !== online && ++trFails >= 2 && await useOnline()) return tr(text);
+    return "";
+  }
+}
+
+/* ---------------- speech (Chrome's speech service) ---------------- */
+/* Chrome's speech service ends a session every so often (silence, ~1 min limits, network blips).
+   Each time: keep the words that were still on screen, and start a NEW recogniser at once.
+   A watchdog restarts it if it goes quiet without telling us. */
+let gen = 0, lastEvent = 0, netFails = 0, watchdog = null, holdStream = null;
+
+function listen(){
+  if(!running || paused) return;
+  const my = ++gen;
+  const r = new SR();
+  r.lang = lang === "ko" ? "ko-KR" : "en-US";
+  r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  r.onstart = () => { if(my !== gen) return; lastEvent = Date.now();
+    status(lang === "ko" ? "Listening (Korean)" : "Listening (English)", true); };
+  r.onaudiostart = r.onspeechstart = () => { lastEvent = Date.now(); };
+  r.onresult = e => {
+    if(my !== gen) return;
+    lastEvent = Date.now(); netFails = 0; notice("");
+    let interim = "";
+    for(let i = e.resultIndex; i < e.results.length; i++){
+      const res = e.results[i], text = res[0].transcript.trim();
+      if(res.isFinal){ if(text) addFinal(text); }        // no await: never block incoming speech
+      else interim += res[0].transcript;
+    }
+    interim = interim.trim();
+    if(interim && !uttStart) uttStart = Date.now();
+    interimSrc = interim;
+    if(lang === "ko" && interim && Date.now() - lastInterimTr > 600){
+      lastInterimTr = Date.now();
+      const want = interim; tr(want).then(t => { if(interimSrc === want || interimSrc.startsWith(want)){ interimEn = t; showInterim(); } });
+    }
+    if(!interim) interimEn = "";
+    showInterim();
+  };
+  r.onerror = e => {
+    if(my !== gen) return;
+    if(e.error === "not-allowed" || e.error === "service-not-allowed"){
+      running = false; ui(); status("Microphone blocked", false);
+      notice("The microphone is blocked. Click the 🔒 icon left of the address bar → allow <b>Microphone</b>, then press Start.");
+    }else if(e.error === "network"){
+      netFails++;
+      if(netFails > 2) notice("Weak connection to Chrome's speech service - it keeps retrying by itself.");
+    }else if(e.error === "language-not-supported"){
+      running = false; ui(); notice("This Chrome doesn't support speech recognition for this language.");
+    }
+  };
+  r.onend = () => {
+    if(my !== gen) return;                 // an old recogniser we replaced on purpose
+    flushInterim();                        // Chrome drops the unfinished sentence: keep it
+    if(running && !paused){
+      const wait = netFails ? Math.min(3000, 300 * netFails) : 0;
+      setTimeout(() => { if(my === gen) listen(); }, wait);
+    }else status(paused ? "Paused" : "Stopped", false);
+  };
+  rec = r;
+  try{ r.start(); }catch(e){ setTimeout(() => { if(my === gen) listen(); }, 400); }
+}
+function flushInterim(){
+  const t = interimSrc.trim();
+  if(t) addFinal(t);
+}
+function restartNow(){                     // replace the current recogniser without losing words
+  flushInterim();
+  const old = rec; const my = ++gen;
+  // Chrome refuses a new recogniser while the old one is still closing: wait for it to end.
+  let started = false;
+  const go = () => { if(!started && my === gen){ started = true; listen(); } };
+  if(old){ old.addEventListener("end", () => setTimeout(go, 50), {once: true});
+           try{ old.abort(); }catch(e){} }
+  setTimeout(go, old ? 700 : 0);
+}
+function startWatchdog(){
+  clearInterval(watchdog);
+  lastEvent = Date.now();
+  watchdog = setInterval(() => {
+    if(!running || paused) return;
+    // speech service silently stuck (no start/result for 20 s) → start a fresh one
+    if(Date.now() - lastEvent > 20000){ lastEvent = Date.now(); restartNow(); }
+  }, 3000);
+}
+async function holdMic(){
+  // Keeping one microphone stream open makes Chrome ask once per visit, not on every restart.
+  if(holdStream || !navigator.mediaDevices) return;
+  try{ holdStream = await navigator.mediaDevices.getUserMedia({audio: true}); }catch(e){}
+}
+function releaseMic(){ if(holdStream){ holdStream.getTracks().forEach(t => t.stop()); holdStream = null; } }
+
+async function addFinal(text){
+  const now = Date.now();
+  const l = {time: stamp(new Date()), lang, src: text, en: lang === "en" ? text : "",
+             start: ((uttStart || now - 2000) - t0) / 1000, end: (now - t0) / 1000};
+  uttStart = null; interimSrc = ""; interimEn = "";
+  const follow = atBottom();
+  lines.push(l); render(l); showInterim();
+  if(follow) toBottom();
+  if(lang === "ko"){
+    l.en = await tr(text) || (trStatus === "unavailable" ? "(not translated)" : "");
+    l._el.querySelector(".en").textContent = l.en;
+    if(follow) toBottom();
+  }
+  updateSubs(); saveLocal();
+}
+
+async function start(){
+  if(!SR){ notice("This browser has no speech recognition. Open this page in <b>Google Chrome</b> (or Microsoft Edge)."); return; }
+  if(!t0) t0 = Date.now();
+  running = true; paused = false; ui();
+  setupTranslator();                     // needs the click (user gesture) for the first download
+  await holdMic();
+  listen(); startWatchdog();
+}
+function stop(){
+  running = false; paused = false; flushInterim(); gen++;
+  try{ rec && rec.stop(); }catch(e){}
+  clearInterval(watchdog); releaseMic(); ui(); status("Stopped", false);
+}
+function pause(){
+  if(!running) return;
+  paused = !paused;
+  if(paused){ flushInterim(); gen++; try{ rec.stop(); }catch(e){} status("Paused", false); }
+  else{ lastEvent = Date.now(); listen(); }
+  ui();
+}
+function setLang(l){
+  if(l === lang) return;
+  if(running && !paused) flushInterim();           // finish the sentence in the old language first
+  lang = l; $("l-ko").classList.toggle("on", l === "ko"); $("l-en").classList.toggle("on", l === "en");
+  interimSrc = ""; interimEn = ""; showInterim();
+  if(running && !paused){ status(l === "ko" ? "Switching to Korean…" : "Switching to English…", true); restartNow(); }
+}
+function ui(){
+  $("start").disabled = running; $("stop").disabled = !running; $("pause").disabled = !running;
+  $("pause").textContent = paused ? "Resume" : "Pause";
+}
+
+/* ---------------- floating subtitles (stays on top of other programs) ---------------- */
+async function floatSubs(){
+  if(!("documentPictureInPicture" in window)){
+    notice("Floating subtitles need a newer Chrome. Use <b>⛶ Big</b> instead."); return; }
+  if(pip){ pip.close(); return; }
+  pip = await documentPictureInPicture.requestWindow({width: 760, height: 170});
+  pip.document.body.innerHTML = `<div id="p1"></div><div id="p2"></div>`;
+  const st = pip.document.createElement("style");
+  st.textContent = `body{margin:0;background:#000;color:#fff;font:700 26px "Segoe UI",sans-serif;padding:12px 18px;display:flex;flex-direction:column;justify-content:flex-end;height:100vh;box-sizing:border-box}
+    #p2{color:#aaa;font-style:italic;font-weight:500;font-size:21px;min-height:28px}`;
+  pip.document.head.appendChild(st);
+  pip.addEventListener("pagehide", () => { pip = null; });
+  pip.document.addEventListener("keydown", langKey);     // Tab works from the floating window too
+  updateSubs();
+}
+
+/* ---------------- export ---------------- */
+function asText(withSrc){
+  return lines.map(l => `[${l.time}] ${l.en || l.src}` + (withSrc && l.lang === "ko" && l.en ? `\n           ${l.src}` : "")).join("\n") + "\n";
+}
+function fileName(ext){ const d = new Date(t0 || Date.now());
+  return `Translation ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}-${String(d.getMinutes()).padStart(2,"0")}.${ext}`; }
+function download(name, data, type){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function srtTime(s){ const ms = Math.max(0, Math.round(s * 1000));
+  const p = (n, w) => String(n).padStart(w, "0");
+  return `${p(Math.floor(ms/3600000),2)}:${p(Math.floor(ms/60000)%60,2)}:${p(Math.floor(ms/1000)%60,2)},${p(ms%1000,3)}`; }
+function asSrt(){
+  return lines.map((l, i) => `${i+1}\n${srtTime(l.start)} --> ${srtTime(Math.max(l.end, l.start + 1))}\n${l.en || l.src}` +
+    (l.lang === "ko" && l.en && $("show-src").checked ? `\n${l.src}` : "") + "\n").join("\n");
+}
+function asWord(withSrc){
+  const d = new Date(t0 || Date.now());
+  const rows = lines.map(l => `<p style="margin:0 0 2pt"><span style="color:#999;font-size:9pt">${esc(l.time)}&nbsp;&nbsp;</span>` +
+      `<span style="font-size:12pt">${esc(l.en || l.src)}</span></p>` +
+      (withSrc && l.lang === "ko" && l.en ? `<p style="margin:0 0 9pt;color:#2E7D7A;font-family:'Malgun Gothic';font-size:11pt">${esc(l.src)}</p>` : `<p style="margin:0 0 7pt"></p>`)).join("");
+  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Lecture translation</title></head>
+  <body style="font-family:'Segoe UI',Calibri,sans-serif"><h1 style="color:#0F3D45;font-size:20pt;margin:0">Lecture translation</h1>
+  <p style="color:#888;font-size:10pt">${esc(d.toLocaleString())} · Korean → English</p>${rows}
+  <p style="color:#aaa;font-size:8pt;margin-top:18pt">Made with Live Translator by DrAzab1</p></body></html>`;
+}
+
+/* ---------------- wiring ---------------- */
+$("start").onclick = start; $("stop").onclick = stop; $("pause").onclick = pause;
+$("l-ko").onclick = () => setLang("ko"); $("l-en").onclick = () => setLang("en");
+$("float").onclick = floatSubs;
+$("bigbtn").onclick = () => { document.body.classList.add("big"); updateSubs(); };
+$("big").onclick = () => document.body.classList.remove("big");
+$("copy").onclick = async () => { try{ await navigator.clipboard.writeText(asText($("show-src").checked)); status(`Copied ${lines.length} lines`, running); }catch(e){} };
+$("save-txt").onclick = () => download(fileName("txt"), "﻿" + asText($("show-src").checked), "text/plain;charset=utf-8");
+$("save-srt").onclick = () => download(fileName("srt"), "﻿" + asSrt(), "application/x-subrip;charset=utf-8");
+$("save-docx").onclick = () => download(fileName("doc"), "﻿" + asWord($("show-src").checked), "application/msword;charset=utf-8");
+$("clear").onclick = () => { if(lines.length && !confirm("Start a new session? (Save first if you need this one.)")) return;
+  lines = []; t0 = running ? Date.now() : null; $("log").innerHTML = ""; $("empty").style.display = ""; saveLocal(); updateSubs(); };
+$("show-src").onchange = e => document.body.classList.toggle("hide-src", !e.target.checked);
+let size = 20;
+$("smaller").onclick = () => { size = Math.max(13, size - 2); document.documentElement.style.setProperty("--size", size + "px"); };
+$("bigger").onclick = () => { size = Math.min(40, size + 2); document.documentElement.style.setProperty("--size", size + "px"); };
+$("theme").onclick = () => { const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark"; };
+function langKey(e){
+  if(e.key === "Tab"){ e.preventDefault(); if(!e.repeat) setLang(lang === "ko" ? "en" : "ko"); }
+}
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape") document.body.classList.remove("big");
+  langKey(e);
+}, true);
+window.addEventListener("beforeunload", e => { if(running){ e.preventDefault(); e.returnValue = ""; } });
+if(!SR) notice("This browser has no speech recognition. Open this page in <b>Google Chrome</b>.");
+else if(location.protocol === "file:")
+  notice("Tip: opened as a file, Chrome may ask for the microphone again and again. " +
+         "Open it with <b>Start Translator.bat</b> (next to this file) and Chrome remembers your choice.");
+loadLocal();
+</script>
+</body>
+</html>
