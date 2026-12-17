@@ -297,13 +297,16 @@ function koOf(l){ return l.lang === "ko" ? l.src : (l.ko || ""); }   // the Kore
    Each time: keep the words that were still on screen, and start a NEW recogniser at once.
    A watchdog restarts it if it goes quiet without telling us. */
 let gen = 0, lastEvent = 0, netFails = 0, watchdog = null, holdStream = null;
+/* Phones: the microphone can only be used by one thing at a time, and Android's "continuous" mode repeats words.
+   So on a phone: never hold the mic ourselves, and listen one phrase at a time (restarting at once). */
+const MOBILE = (navigator.userAgentData && navigator.userAgentData.mobile) || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 
 function listen(){
   if(!running || paused) return;
   const my = ++gen;
   const r = new SR();
   r.lang = lang === "ko" ? "ko-KR" : "en-US";
-  r.continuous = true; r.interimResults = true; r.maxAlternatives = 1;
+  r.continuous = !MOBILE; r.interimResults = true; r.maxAlternatives = 1;
   r.onstart = () => { if(my !== gen) return; lastEvent = Date.now();
     status(lang === "ko" ? "Listening (Korean)" : "Listening (English)", true); };
   r.onaudiostart = r.onspeechstart = () => { lastEvent = Date.now(); };
@@ -375,7 +378,8 @@ function startWatchdog(){
 }
 async function holdMic(){
   // Keeping one microphone stream open makes Chrome ask once per visit, not on every restart.
-  if(holdStream || !navigator.mediaDevices) return;
+  // Not on phones: there the open stream takes the microphone away from the speech service (it hears nothing).
+  if(MOBILE || holdStream || !navigator.mediaDevices) return;
   try{ holdStream = await navigator.mediaDevices.getUserMedia({audio: true}); }catch(e){}
 }
 function releaseMic(){ if(holdStream){ holdStream.getTracks().forEach(t => t.stop()); holdStream = null; } }
